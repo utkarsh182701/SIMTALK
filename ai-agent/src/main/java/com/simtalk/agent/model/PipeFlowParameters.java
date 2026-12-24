@@ -18,17 +18,20 @@ public record PipeFlowParameters(
     private static final double WATER_KINEMATIC_VISCOSITY = 1.0e-6;
 
     public PipeFlowParameters {
+        fluid = normalizeFluid(fluid);
+        requirePositiveFinite("lengthM", lengthM);
+        requirePositiveFinite("diameterM", diameterM);
+        requirePositiveFinite("inletVelocityMps", inletVelocityMps);
+    }
+
+    static String normalizeFluid(String fluid) {
         if (fluid == null || fluid.isBlank()) {
             throw new IllegalArgumentException("fluid is required");
         }
         if (!"water".equalsIgnoreCase(fluid.strip())) {
             throw new IllegalArgumentException("Only water is supported");
         }
-        fluid = "water";
-
-        requirePositiveFinite("lengthM", lengthM);
-        requirePositiveFinite("diameterM", diameterM);
-        requirePositiveFinite("inletVelocityMps", inletVelocityMps);
+        return "water";
     }
 
     /** Returns the dimensionless Reynolds number Re = V D / ν. */
@@ -38,7 +41,7 @@ public record PipeFlowParameters(
         return result;
     }
 
-    private static void requirePositiveFinite(String name, double value) {
+    static void requirePositiveFinite(String name, double value) {
         if (!Double.isFinite(value) || value <= 0) {
             throw new IllegalArgumentException(name + " must be finite and greater than zero");
         }
