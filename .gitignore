@@ -1,0 +1,30 @@
+# Maven and Java build output
+target/
+*.class
+*.log
+hs_err_pid*
+
+# IDE settings and local output
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+out/
+
+# Local configuration
+.env
+.env.*
+!.env.example
+application-local.properties
+application-local.yml
+application-local.yaml
+
+# Generated simulation runs
+/runs/
+/simulation/runs/
+
+# Operating system files
+.DS_Store
+Thumbs.db
