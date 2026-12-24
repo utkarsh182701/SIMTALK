@@ -63,7 +63,8 @@ public final class MockSimulationParser implements SimulationParser {
                 default -> errors.add("Specify length or diameter for " + measurement.group());
             }
         }
-        return SimulationResponse.evaluate(new ExtractedParameters(fluid, length, diameter, velocity), errors);
+        return SimulationResponse.evaluate(new ExtractedParameters(fluid, length, diameter, velocity),
+                errors, SimulationResponse.Source.MOCK);
     }
 
     private static String findFluid(String text, List<String> errors) {

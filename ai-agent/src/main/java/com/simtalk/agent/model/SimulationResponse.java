@@ -8,13 +8,21 @@ public record SimulationResponse(
         ExtractedParameters extractedParameters,
         List<String> missingParameters,
         List<String> validationErrors,
-        Double reynoldsNumber) {
+        Double reynoldsNumber,
+        Source source) {
+
+    /** A provider failure returns the local parser's MOCK response unchanged. */
+    public enum Source { LLM, MOCK, VALIDATION_ONLY }
 
     private static final int REYNOLDS_LIMIT = 2000;
 
     public SimulationResponse {
         missingParameters = List.copyOf(missingParameters);
         validationErrors = List.copyOf(validationErrors);
+    }
+
+    public SimulationResponse(ExtractedParameters values, List<String> missing, List<String> errors, Double reynolds) {
+        this(values, missing, errors, reynolds, Source.VALIDATION_ONLY);
     }
 
     public boolean isSupported() {
@@ -24,6 +32,10 @@ public record SimulationResponse(
 
     /** Apply the same physical checks to values from any parser. */
     public static SimulationResponse evaluate(ExtractedParameters values, List<String> extractionErrors) {
+        return evaluate(values, extractionErrors, Source.VALIDATION_ONLY);
+    }
+
+    public static SimulationResponse evaluate(ExtractedParameters values, List<String> extractionErrors, Source source) {
         List<String> missing = new ArrayList<>();
         List<String> errors = new ArrayList<>(extractionErrors);
 
@@ -53,7 +65,7 @@ public record SimulationResponse(
                 errors.add(e.getMessage());
             }
         }
-        return new SimulationResponse(values, missing, errors, reynolds);
+        return new SimulationResponse(values, missing, errors, reynolds, source);
     }
 
     private static void checkNumber(String name, Double value, List<String> missing, List<String> errors) {
