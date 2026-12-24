@@ -27,7 +27,7 @@ public final class LocalKnowledgeBase {
 
     private static final List<Indexed> INDEX = List.of(
             "pipe-flow.md", "reynolds-number.md", "si-units.md", "openfoam-solvers.md",
-            "boundary-conditions.md", "simulation-errors.md")
+            "boundary-conditions.md", "simulation-errors.md", "case-files.md", "solver-stability.md")
             .stream().map(LocalKnowledgeBase::load).toList();
     private static final double AVERAGE_LENGTH = INDEX.stream().mapToInt(Indexed::length).average().orElseThrow();
     private static final Map<String, Double> IDF = inverseDocumentFrequencies();

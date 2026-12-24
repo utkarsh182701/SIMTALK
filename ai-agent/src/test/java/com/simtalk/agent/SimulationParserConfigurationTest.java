@@ -8,8 +8,10 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.chat.model.ChatModel;
 import tools.jackson.databind.json.JsonMapper;
 
+import com.simtalk.agent.diagnosis.DiagnosisReport;
 import com.simtalk.agent.model.SimulationRequest;
 import com.simtalk.agent.model.SimulationResponse;
 import com.simtalk.agent.parser.LlmSimulationParser;
@@ -19,6 +21,21 @@ import com.simtalk.agent.rag.LocalKnowledgeBase;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SimulationParserConfigurationTest {
+    @Test
+    void diagnosisOnlyUsesTheConfiguredGroqEndpoint() {
+        ChatModel unavailable = prompt -> {
+            throw new IllegalStateException("Simulated provider failure");
+        };
+        String log = "Failed 2 mesh checks.";
+        var groq = Map.of("SIMTALK_LLM_BASE_URL", "https://api.groq.com/openai/v1");
+        assertEquals(DiagnosisReport.Source.RULES,
+                SimulationParserConfiguration.diagnoserFor(Map.of(), unavailable).diagnose(log).source());
+        assertEquals(DiagnosisReport.Source.RULES,
+                SimulationParserConfiguration.diagnoserFor(groq, null).diagnose(log).source());
+        assertEquals(DiagnosisReport.Source.RULES_FALLBACK,
+                SimulationParserConfiguration.diagnoserFor(groq, unavailable).diagnose(log).source());
+    }
+
     @Test
     void groqRequiresItsOwnKeyWithoutMakingAnyRequest() {
         var config = new java.util.HashMap<>(Map.of(

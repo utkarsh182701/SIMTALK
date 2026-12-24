@@ -23,6 +23,45 @@ end it with a `## References` section, register the filename in
 [`LocalKnowledgeBase`](src/main/java/com/simtalk/agent/rag/LocalKnowledgeBase.java)
 and add a ranking example to `LocalKnowledgeBaseTest`. Rebuild after changes.
 
+## Diagnosing OpenFOAM logs
+
+Pass the log text to the Spring `OpenFoamLogDiagnoser` bean. For a completely
+local check, construct the diagnoser directly.
+
+```java
+var report = new OpenFoamLogDiagnoser().diagnose("Failed 2 mesh checks.");
+for (var finding : report.findings()) {
+    System.out.println(finding.type() + " at line " + finding.lineNumber());
+    finding.actions().forEach(action -> System.out.println(action.description()));
+}
+```
+
+Java groups repeated messages by category and reports the first occurrence
+at the highest severity, with one-based line numbers. It checks mesh errors,
+missing case files, patch mismatches, solver divergence and numerical instability.
+An empty list means no known symptom matched. It does not certify the run.
+
+| Severity | Interpretation |
+| --- | --- |
+| WARNING | Review a possible issue, such as a high Courant number. |
+| ERROR | A known problem has a suggested correction for human review. |
+| CRITICAL | The current result is unsafe to rely on. The simulation owner must review it. |
+
+`isRecoverable()` is false for critical findings, including non-finite results,
+inverted cells and unrecognized fatal errors. No finding authorizes an automatic
+retry. A maximum Courant number above one or a final linear residual above
+one and over 100 times its initial value triggers a warning. These are review
+heuristics, since numerical limits depend on the scheme.
+
+The report lists the best matching local note for each symptom, without duplicates.
+The default source is `RULES`. With the Groq configuration below, the Spring bean
+can send one request per log containing recoverable findings. It sends only
+predefined summaries, action options and reference notes. Raw log text stays
+local. Groq selects and ranks approved action IDs per finding. The source is
+`GROQ` when the selection passes validation and `RULES_FALLBACK` if the call
+fails or any selection is invalid. Critical advice stays fixed. The diagnoser
+does not execute commands, change case files or launch simulations.
+
 ## Enabling Spring AI
 
 Set the following environment variables **before starting the backend**. Only enable

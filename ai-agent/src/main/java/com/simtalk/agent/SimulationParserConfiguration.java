@@ -5,27 +5,49 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
+import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import com.simtalk.agent.diagnosis.OpenFoamLogDiagnoser;
 import com.simtalk.agent.parser.LlmSimulationParser;
 import com.simtalk.agent.parser.MockSimulationParser;
 import com.simtalk.agent.parser.SimulationParser;
 
 @Configuration(proxyBeanMethods = false)
 public class SimulationParserConfiguration {
+    private final @Nullable ChatModel model = createModel(System.getenv());
 
     @Bean
     SimulationParser simulationParser() {
-        return createParser(System.getenv());
+        return parserFor(model);
+    }
+
+    @Bean
+    OpenFoamLogDiagnoser openFoamLogDiagnoser() {
+        return diagnoserFor(System.getenv(), model);
+    }
+
+    static OpenFoamLogDiagnoser diagnoserFor(Map<String, String> env, @Nullable ChatModel model) {
+        boolean groq = "https://api.groq.com/openai/v1".equals(env.get("SIMTALK_LLM_BASE_URL"));
+        return new OpenFoamLogDiagnoser(groq ? model : null);
     }
 
     static SimulationParser createParser(Map<String, String> env) {
+        return parserFor(createModel(env));
+    }
+
+    private static SimulationParser parserFor(@Nullable ChatModel model) {
         var fallback = new MockSimulationParser();
+        return model == null ? fallback : new LlmSimulationParser(model, fallback);
+    }
+
+    private static @Nullable ChatModel createModel(Map<String, String> env) {
         if (!Boolean.parseBoolean(env.get("SIMTALK_LLM_ENABLED"))) {
-            return fallback;
+            return null;
         }
         String baseUrl = env.getOrDefault("SIMTALK_LLM_BASE_URL", "https://api.openai.com/v1");
         URI endpoint = validateBaseUrl(baseUrl);
@@ -34,7 +56,7 @@ public class SimulationParserConfiguration {
         String key = env.getOrDefault(keyName, "").strip();
         String model = env.getOrDefault("SIMTALK_LLM_MODEL", "").strip();
         if (key.isEmpty() || model.isEmpty()) {
-            return fallback;
+            return null;
         }
 
         var options = OpenAiChatOptions.builder()
@@ -44,7 +66,7 @@ public class SimulationParserConfiguration {
                 .timeout(Duration.ofSeconds(30))
                 .maxRetries(0)
                 .build();
-        return new LlmSimulationParser(OpenAiChatModel.builder().options(options).build(), fallback);
+        return OpenAiChatModel.builder().options(options).build();
     }
 
     private static URI validateBaseUrl(String baseUrl) {
