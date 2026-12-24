@@ -14,6 +14,7 @@ import com.simtalk.agent.model.SimulationRequest;
 import com.simtalk.agent.model.SimulationResponse;
 import com.simtalk.agent.parser.LlmSimulationParser;
 import com.simtalk.agent.parser.MockSimulationParser;
+import com.simtalk.agent.rag.LocalKnowledgeBase;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -92,6 +93,19 @@ class SimulationParserConfigurationTest {
             var payload = mapper.readTree(body.get());
             assertEquals("test-model", payload.get("model").asString());
             assertEquals(request.prompt(), payload.get("messages").get(1).get("content").asString());
+            var system = payload.get("messages").get(0);
+            assertEquals("system", system.get("role").asString());
+            String instructions = system.get("content").asString();
+            assertTrue(result.retrievedDocuments().contains("si-units.md"));
+            assertTrue(result.retrievedDocuments().contains("pipe-flow.md"));
+            var expected = LocalKnowledgeBase.retrieve(request.prompt());
+            assertEquals(expected.stream().map(LocalKnowledgeBase.Document::filename).toList(),
+                    result.retrievedDocuments());
+            for (var document : expected) {
+                assertTrue(instructions.contains("[" + document.filename() + "]\n" + document.text()));
+            }
+            assertFalse(instructions.contains("checkMesh"));
+            assertFalse(instructions.contains("https://doc.openfoam.com"));
             assertFalse(body.get().contains(token));
             assertEquals(SimulationResponse.Source.LLM, result.source());
             assertTrue(result.isSupported(), result::toString);

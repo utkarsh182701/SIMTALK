@@ -41,10 +41,13 @@ class LlmSimulationParserTest {
         var result = parseReply("""
                 {"kind":"PIPE_FLOW","parameters":{
                   "fluid":"water","lengthM":2,"diameterM":0.01,"inletVelocityMps":0.05
-                },"reynoldsNumber":12}
+                },"reynoldsNumber":12,"retrievedDocuments":["fabricated.md"]}
                 """);
 
         assertTrue(result.isSupported());
+        assertTrue(result.retrievedDocuments().contains("pipe-flow.md"));
+        assertFalse(result.retrievedDocuments().contains("fabricated.md"));
+        assertThrows(UnsupportedOperationException.class, () -> result.retrievedDocuments().clear());
         assertEquals(new ExtractedParameters("water", 2.0, 0.01, 0.05), result.extractedParameters());
         assertEquals(500, result.reynoldsNumber(), 1e-9);
     }
@@ -106,9 +109,36 @@ class LlmSimulationParserTest {
     void invalidRepliesDoNotBecomeApprovedSimulations(String reply) {
         var result = parseReply(reply);
 
+        assertFalse(result.retrievedDocuments().isEmpty());
         assertFalse(result.isSupported());
         assertFalse(result.validationErrors().isEmpty());
         assertNull(result.reynoldsNumber());
+    }
+
+    @Test
+    void contextDoesNotLeakBetweenRequestsOrSupplyMissingValues() {
+        ChatModel model = prompt -> {
+            String instructions = prompt.getSystemMessage().getText();
+            if (prompt.getUserMessage().getText().contains("Reynolds")) {
+                assertTrue(instructions.contains("[reynolds-number.md]"));
+                return new ChatResponse(List.of(new Generation(new AssistantMessage("""
+                        {"kind":"PIPE_FLOW","parameters":{"fluid":"water"}}
+                        """))));
+            }
+            assertFalse(instructions.contains("Scientific background"));
+            return new ChatResponse(List.of(new Generation(new AssistantMessage("""
+                    {"kind":"OTHER_REQUEST","parameters":{}}
+                    """))));
+        };
+        var parser = new LlmSimulationParser(model, request -> fail("Unexpected fallback"));
+        var partial = parser.parse(new SimulationRequest("Water pipe flow with low Reynolds number"));
+        assertEquals(List.of("lengthM", "diameterM", "inletVelocityMps"), partial.missingParameters());
+        assertFalse(partial.isSupported());
+        assertTrue(partial.retrievedDocuments().contains("reynolds-number.md"));
+
+        var unrelated = parser.parse(new SimulationRequest("Write a poem about rabbits"));
+        assertTrue(unrelated.retrievedDocuments().isEmpty());
+        assertFalse(unrelated.isSupported());
     }
 
     @Test
@@ -122,7 +152,10 @@ class LlmSimulationParserTest {
         var request = new SimulationRequest(
                 "Simulate water flowing through a 2 metre pipe with a diameter of 10 mm at 5 cm/s.");
         var result = parser.parse(request);
-        assertEquals(fallback.parse(request), result);
+        var local = fallback.parse(request);
+        assertTrue(local.retrievedDocuments().isEmpty());
+        assertTrue(result.retrievedDocuments().contains("si-units.md"));
+        assertEquals(local.withRetrievedDocuments(result.retrievedDocuments()), result);
         assertEquals(500.0, result.reynoldsNumber(), 1e-6);
         assertEquals(SimulationResponse.Source.MOCK, result.source());
     }

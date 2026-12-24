@@ -9,9 +9,10 @@ public record SimulationResponse(
         List<String> missingParameters,
         List<String> validationErrors,
         Double reynoldsNumber,
-        Source source) {
+        Source source,
+        List<String> retrievedDocuments) {
 
-    /** A provider failure returns the local parser's MOCK response unchanged. */
+    /** Identifies the parser that produced the values, independently of retrieval. */
     public enum Source { LLM, MOCK, VALIDATION_ONLY }
 
     private static final int REYNOLDS_LIMIT = 2000;
@@ -19,10 +20,21 @@ public record SimulationResponse(
     public SimulationResponse {
         missingParameters = List.copyOf(missingParameters);
         validationErrors = List.copyOf(validationErrors);
+        retrievedDocuments = List.copyOf(retrievedDocuments);
+    }
+
+    public SimulationResponse(ExtractedParameters values, List<String> missing, List<String> errors,
+                              Double reynolds, Source source) {
+        this(values, missing, errors, reynolds, source, List.of());
     }
 
     public SimulationResponse(ExtractedParameters values, List<String> missing, List<String> errors, Double reynolds) {
         this(values, missing, errors, reynolds, Source.VALIDATION_ONLY);
+    }
+
+    public SimulationResponse withRetrievedDocuments(List<String> filenames) {
+        return new SimulationResponse(extractedParameters, missingParameters, validationErrors,
+                reynoldsNumber, source, filenames);
     }
 
     public boolean isSupported() {

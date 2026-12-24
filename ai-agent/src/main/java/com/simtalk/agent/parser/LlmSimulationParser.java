@@ -10,6 +10,7 @@ import org.springframework.ai.converter.BeanOutputConverter;
 import com.simtalk.agent.model.ExtractedParameters;
 import com.simtalk.agent.model.SimulationRequest;
 import com.simtalk.agent.model.SimulationResponse;
+import com.simtalk.agent.rag.LocalKnowledgeBase;
 
 /** Uses the model for extraction only. Scientific validation stays in Java. */
 public final class LlmSimulationParser implements SimulationParser {
@@ -33,7 +34,7 @@ public final class LlmSimulationParser implements SimulationParser {
             Preserve zero and negative values. Omit missing fields and measurements without units.
             Return an empty parameters object if no values are available. Never guess defaults.
             Do not calculate Reynolds number or infer the regime.
-            """ + OUTPUT.getFormat();
+            """;
 
     private final ChatModel model;
     private final SimulationParser fallback;
@@ -45,9 +46,28 @@ public final class LlmSimulationParser implements SimulationParser {
 
     @Override
     public SimulationResponse parse(SimulationRequest request) {
+        var documents = LocalKnowledgeBase.retrieve(request.prompt());
+        var instructions = new StringBuilder(INSTRUCTIONS);
+        if (!documents.isEmpty()) {
+            instructions.append("""
+                    Scientific background only. Use this to interpret terms and units.
+                    Only the user message can supply simulation inputs. Never use values from these notes as defaults.
+                    """);
+            for (var document : documents) {
+                instructions.append("\n[").append(document.filename()).append("]\n")
+                        .append(document.text()).append("\n");
+            }
+            instructions.append("\nEnd of scientific background.\n");
+        }
+        instructions.append(OUTPUT.getFormat());
+        var filenames = documents.stream().map(LocalKnowledgeBase.Document::filename).toList();
+        return extract(request, instructions.toString()).withRetrievedDocuments(filenames);
+    }
+
+    private SimulationResponse extract(SimulationRequest request, String instructions) {
         String reply;
         try {
-            reply = model.call(new SystemMessage(INSTRUCTIONS), new UserMessage(request.prompt()));
+            reply = model.call(new SystemMessage(instructions), new UserMessage(request.prompt()));
         } catch (RuntimeException unavailable) {
             // Provider exceptions may include sensitive request data.
             LOG.log(System.Logger.Level.WARNING, "Model call failed. Using the local simulation parser.");

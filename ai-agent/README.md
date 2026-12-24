@@ -4,6 +4,25 @@ Spring registers one `SimulationParser` bean. Call `parse(new SimulationRequest(
 to get extracted SI values, missing fields, validation errors and a support decision.
 The default `MockSimulationParser` runs locally and recognizes explicit metric measurements.
 
+## Local scientific retrieval
+
+Before each LLM call, SimTalk uses BM25 keyword ranking to select up to three
+matching notes from [the knowledge base](src/main/resources/knowledge). The
+in-memory index loads once from the packaged Markdown files. The system message
+includes the selected text, while the user message keeps the original prompt.
+Reference links stay local. No matches means no extra context.
+
+Inspect `response.retrievedDocuments()` for filenames in rank order. These
+record the notes sent with the request, regardless of whether the model used
+them. If the provider fails, the response keeps this list and reports
+`source() == MOCK`. Calling the mock directly returns an empty list.
+Java still performs all scientific validation and calculates the Reynolds number.
+
+To add a note, put a short Markdown file in `src/main/resources/knowledge/`,
+end it with a `## References` section, register the filename in
+[`LocalKnowledgeBase`](src/main/java/com/simtalk/agent/rag/LocalKnowledgeBase.java)
+and add a ranking example to `LocalKnowledgeBaseTest`. Rebuild after changes.
+
 ## Enabling Spring AI
 
 Set the following environment variables **before starting the backend**. Only enable
